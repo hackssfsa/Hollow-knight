@@ -179,3 +179,146 @@
   
 
 <script src="Build/hk.loader.js"></script><script src="Build/hk.framework.js"></script></body></html>
+<!-- MENÚ COMPACTO DE GUARDADO PARA JUEGO HTML -->
+<style>
+    #hk-save-wrapper {
+        position: fixed;
+        top: 8px;
+        right: 8px;
+        z-index: 999999;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+        font-family: sans-serif;
+    }
+
+    #hk-toggle-btn {
+        background: rgba(15, 18, 28, 0.8);
+        color: #cbd5e1;
+        border: 1px solid #475569;
+        border-radius: 3px;
+        width: 20px;
+        height: 20px;
+        cursor: pointer;
+        font-size: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+    }
+
+    #hk-toggle-btn:hover {
+        border-color: #fff;
+        color: #fff;
+    }
+
+    #hk-save-panel {
+        background: rgba(12, 15, 23, 0.85);
+        border: 1px solid #475569;
+        border-radius: 4px;
+        padding: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        transition: opacity 0.2s, transform 0.2s;
+        transform-origin: top right;
+    }
+
+    #hk-save-panel.oculto {
+        opacity: 0;
+        transform: scale(0.8);
+        pointer-events: none;
+    }
+
+    .hk-mini-btn {
+        background: #1e2536;
+        color: #f8fafc;
+        border: 1px solid #475569;
+        padding: 2px 6px;
+        border-radius: 3px;
+        cursor: pointer;
+        font-size: 9px;
+        font-weight: bold;
+        text-transform: uppercase;
+        min-width: 55px;
+    }
+
+    .hk-mini-btn:hover {
+        border-color: #fff;
+        background: #2a344d;
+    }
+
+    #hk-notif {
+        font-size: 9px;
+        color: #93c5fd;
+        text-shadow: 0 0 3px #000;
+        opacity: 0;
+        transition: opacity 0.2s;
+    }
+</style>
+
+<div id="hk-save-wrapper">
+    <button id="hk-toggle-btn" title="Ocultar / Mostrar" onclick="hkAlternarMenu()">👁️</button>
+    
+    <div id="hk-save-panel">
+        <button class="hk-mini-btn" onclick="hkExportarSave()">Guardar</button>
+        <button class="hk-mini-btn" onclick="document.getElementById('hk-file-input').click()">Load</button>
+        <input type="file" id="hk-file-input" accept=".json" style="display:none" onchange="hkImportarSave(event)">
+    </div>
+
+    <div id="hk-notif"></div>
+</div>
+
+<script>
+    function hkAlternarMenu() {
+        document.getElementById('hk-save-panel').classList.toggle('oculto');
+    }
+
+    // Guarda todo el progreso del navegador en un archivo descargable
+    function hkExportarSave() {
+        const datos = {};
+        for (let i = 0; i < localStorage.length; i++) {
+            const clave = localStorage.key(i);
+            datos[clave] = localStorage.getItem(clave);
+        }
+
+        const blob = new Blob([JSON.stringify(datos)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "hollow_knight_save.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        
+        hkAviso("Guardado");
+    }
+
+    // Carga el archivo guardado y recarga el juego para aplicar el progreso
+    function hkImportarSave(event) {
+        const archivo = event.target.files[0];
+        if (!archivo) return;
+
+        const lector = new FileReader();
+        lector.onload = function(e) {
+            try {
+                const datos = JSON.parse(e.target.result);
+                for (const clave in datos) {
+                    localStorage.setItem(clave, datos[clave]);
+                }
+                hkAviso("Cargando...");
+                setTimeout(() => location.reload(), 600);
+            } catch (err) {
+                hkAviso("Error al cargar");
+            }
+        };
+        lector.readAsText(archivo);
+    }
+
+    function hkAviso(texto) {
+        const notif = document.getElementById('hk-notif');
+        notif.textContent = texto;
+        notif.style.opacity = '1';
+        setTimeout(() => { notif.style.opacity = '0'; }, 1500);
+    }
+</script>

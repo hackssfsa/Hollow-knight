@@ -369,12 +369,16 @@
         lector.onload = async function(e) {
           try {
             const datos = JSON.parse(e.target.result);
-            const ls = datos.ls || datos;
+            const ls = datos.ls ? datos.ls : datos;
+
+            localStorage.clear();
             for (const clave in ls) {
-              if (clave !== 'idb') localStorage.setItem(clave, ls[clave]);
+              if (clave !== 'idb') {
+                localStorage.setItem(clave, ls[clave]);
+              }
             }
 
-            if (Array.isArray(datos.idb)) {
+            if (Array.isArray(datos.idb) && datos.idb.length > 0) {
               for (const dbDump of datos.idb) {
                 await new Promise((resolve) => {
                   const req = indexedDB.open(dbDump.name);
@@ -408,7 +412,7 @@
             }
 
             hkAviso("Cargando...");
-            setTimeout(() => location.reload(), 600);
+            setTimeout(() => { window.location.href = window.location.href; }, 800);
           } catch (err) {
             hkAviso("Error al cargar");
           }

@@ -1,10 +1,9 @@
-<html lang="en-us"><head>
-    <base href="https://cdn.jsdelivr.net/gh/web-ports/hollow-knight@latest/">
-    <meta charset="utf-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Unity WebGL Player | Hollow Knight</title>
-    <link rel="shortcut icon" href="TemplateData/favicon.ico">
-    <link rel="stylesheet" href="TemplateData/style.css">
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hollow Knight</title>
+    <base href="https://cdn.jsdelivr.net/gh/web-ports/hollow-knight@latest/" />
     <style>
       html,
       body {
@@ -12,175 +11,89 @@
         padding: 0;
         height: 100%;
         overflow: hidden;
-        background: #231f20;
+        background: #000;
       }
-
       #unity-container {
-        width: 100%;
-        height: 100%;
         position: fixed;
-        top: 0;
-        left: 0;
+        inset: 0;
+        background: #000;
       }
-    </style>
-  </head>
-
-  <body>
-    <div id="loading-text" style="
-        color: white;
-        font-size: 48px;
-        font-family: cursive;
+      #unity-canvas {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        display: block;
+        background: #000;
+        image-rendering: auto;
+      }
+      #loading-text {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font: 28px monospace;
+        z-index: 10;
+        pointer-events: none;
+      }
+      /* ---- overlay de congelamiento ---- */
+      #hk-freeze {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.82);
+        font-family: system-ui, sans-serif;
+        color: #e2e8f0;
+      }
+      #hk-freeze.oculto {
+        display: none;
+      }
+      .hk-box {
+        background: #11151f;
+        border: 1px solid #475569;
+        border-radius: 8px;
+        padding: 22px 26px;
         text-align: center;
-        margin-top: 20px;
-      ">LOADING... 860.36 MB / 860.36 MB</div>
-    <div id="unity-container" class="unity-desktop">
-      <canvas id="unity-canvas" width="1364" height="674" style="width: 1364px; height: 674px;"></canvas>
-      <div id="unity-loading-bar" style="display: block;">
-        <div id="unity-logo"></div>
-        <div id="unity-progress-bar-empty">
-          <div id="unity-progress-bar-full" style="width: 6.62439%;"></div>
-        </div>
-      </div>
-      <div id="unity-mobile-warning">
-        WebGL builds are not supported on mobile devices.
-      </div>
-    </div>
-    <script>
-      var loadingText = document.querySelector("#loading-text");
-      let totalBytes = 0;
-      let loadedBytes = 0;
-      async function getSize(url) {
-        try {
-          const res = await fetch(url, {
-            method: "HEAD",
-          });
-          return parseInt(res.headers.get("Content-Length") || "0", 10);
-        } catch {
-          return 0;
-        }
+        max-width: 340px;
       }
-      async function fetchWithProgress(url) {
-        const response = await fetch(url);
-        const reader = response.body.getReader();
-        let chunks = [];
-        let received = 0;
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          received += value.length;
-          loadedBytes += value.length;
-          chunks.push(value);
-          let mbDone = (loadedBytes / (1024 * 1024)).toFixed(2);
-          let mbTotal = "860.36";
-          loadingText.textContent = `LOADING... ${mbDone} MB / ${mbTotal} MB`;
-        }
-        let fullBuffer = new Uint8Array(received);
-        let offset = 0;
-        for (let chunk of chunks) {
-          fullBuffer.set(chunk, offset);
-          offset += chunk.length;
-        }
-        return fullBuffer.buffer;
+      .hk-box h2 {
+        margin: 0 0 8px;
+        font-size: 17px;
       }
-      async function mergeFiles(fileParts) {
-        const buffers = await Promise.all(
-          fileParts.map((part) => fetchWithProgress(part)),
-        );
-        const mergedBlob = new Blob(buffers);
-        return URL.createObjectURL(mergedBlob);
+      .hk-box p {
+        margin: 0 0 16px;
+        font-size: 12px;
+        color: #94a3b8;
+        line-height: 1.5;
       }
-
-      function getParts(file, start, end) {
-        let parts = [];
-        for (let i = start; i <= end; i++) {
-          parts.push(file + ".part" + i);
-        }
-        return parts;
+      .hk-box button {
+        display: block;
+        width: 100%;
+        margin: 6px 0 0;
+        padding: 9px;
+        font-size: 12px;
+        font-weight: 700;
+        border-radius: 5px;
+        border: 1px solid #475569;
+        background: #1e2536;
+        color: #f8fafc;
+        cursor: pointer;
       }
-      (async () => {
-        const allParts = [
-          ...getParts("Build/hk.data", 1, 42),
-          ...getParts("Build/hk.wasm", 1, 2),
-        ];
-        const sizes = await Promise.all(allParts.map(getSize));
-        totalBytes = sizes.reduce((a, b) => a + b, 0);
-        const [dataUrl, wasmurl] = await Promise.all([
-          mergeFiles(getParts("Build/hk.data", 1, 42)),
-          mergeFiles(getParts("Build/hk.wasm", 1, 2)),
-        ]);
-        var buildUrl = "Build";
-        var loaderUrl = buildUrl + "/hk.loader.js";
-        var config = {
-          dataUrl: dataUrl,
-          frameworkUrl: buildUrl + "/hk.framework.js",
-          codeUrl: wasmurl,
-          streamingAssetsUrl: "https://cdn.jsdelivr.net/gh/web-ports/hollow-knight@latest/StreamingAssets",
-          companyName: "Team Cherry & Truffled",
-          productName: "Hollow Knight",
-          productVersion: "1.0",
-        };
-        var container = document.querySelector("#unity-container");
-        container.hidden = false;
-        var canvas = document.querySelector("#unity-canvas");
-        var loadingBar = document.querySelector("#unity-loading-bar");
-        var progressBarFull = document.querySelector(
-          "#unity-progress-bar-full",
-        );
-        var fullscreenButton = document.querySelector(
-          "#unity-fullscreen-button",
-        );
-        var mobileWarning = document.querySelector("#unity-mobile-warning");
-        if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-          container.className = "unity-mobile";
-          config.devicePixelRatio = 1;
-          mobileWarning.style.display = "block";
-          setTimeout(() => {
-            mobileWarning.style.display = "none";
-          }, 5000);
-        } else {
-          if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-            var meta = document.createElement("meta");
-            meta.name = "viewport";
-            meta.content =
-              "width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes";
-            document.getElementsByTagName("head")[0].appendChild(meta);
-            container.className = "unity-mobile";
-            canvas.className = "unity-mobile";
-          } else {
-            function resizeCanvas() {
-              canvas.width = window.innerWidth;
-              canvas.height = window.innerHeight;
-              canvas.style.width = window.innerWidth + "px";
-              canvas.style.height = window.innerHeight + "px";
-            }
-            resizeCanvas();
-            window.addEventListener("resize", resizeCanvas);
-          }
-        }
-        loadingBar.style.display = "block";
-        var script = document.createElement("script");
-        script.src = loaderUrl;
-        script.onload = () => {
-          createUnityInstance(canvas, config, (progress) => {
-            progressBarFull.style.width = 100 * progress + "%";
-          })
-            .then((unityInstance) => {
-              loadingText.remove();
-              loadingBar.style.display = "none";
-              canvas.style.display = "block";
-            })
-            .catch((message) => {
-              alert(message);
-            });
-        };
-        document.body.appendChild(script);
-      })();
-    </script>
-  
-
-<script src="Build/hk.loader.js"></script><script src="Build/hk.framework.js"></script></body></html>
-<style>
-    #hk-save-wrapper {
+      .hk-box button:hover {
+        border-color: #fff;
+        background: #2a344d;
+      }
+      .hk-box button.principal {
+        background: #1d4ed8;
+        border-color: #1d4ed8;
+      }
+      /* ---- panel de guardado ---- */
+      #hk-save-wrapper {
         position: fixed;
         top: 8px;
         right: 8px;
@@ -190,10 +103,9 @@
         align-items: flex-end;
         gap: 3px;
         font-family: sans-serif;
-    }
-
-    #hk-toggle-btn {
-        background: rgba(15, 18, 28, 0.8);
+      }
+      .hk-ico-btn {
+        background: rgba(15, 18, 28, 0.85);
         color: #cbd5e1;
         border: 1px solid #475569;
         border-radius: 3px;
@@ -205,32 +117,24 @@
         align-items: center;
         justify-content: center;
         padding: 0;
-    }
-
-    #hk-toggle-btn:hover {
+      }
+      .hk-ico-btn:hover {
         border-color: #fff;
         color: #fff;
-    }
-
-    #hk-save-panel {
-        background: rgba(12, 15, 23, 0.85);
+      }
+      #hk-save-panel {
+        background: rgba(12, 15, 23, 0.88);
         border: 1px solid #475569;
         border-radius: 4px;
         padding: 4px;
         display: flex;
         flex-direction: column;
         gap: 3px;
-        transition: opacity 0.2s, transform 0.2s;
-        transform-origin: top right;
-    }
-
-    #hk-save-panel.oculto {
-        opacity: 0;
-        transform: scale(0.8);
-        pointer-events: none;
-    }
-
-    .hk-mini-btn {
+      }
+      #hk-save-panel.oculto {
+        display: none;
+      }
+      .hk-mini-btn {
         background: #1e2536;
         color: #f8fafc;
         border: 1px solid #475569;
@@ -241,83 +145,263 @@
         font-weight: bold;
         text-transform: uppercase;
         min-width: 55px;
-    }
-
-    .hk-mini-btn:hover {
+      }
+      .hk-mini-btn:hover {
         border-color: #fff;
         background: #2a344d;
-    }
-
-    #hk-notif {
+      }
+      #hk-notif {
         font-size: 9px;
         color: #93c5fd;
         text-shadow: 0 0 3px #000;
         opacity: 0;
         transition: opacity 0.2s;
-    }
-</style>
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loading-text">CARGANDO…</div>
 
-<div id="hk-save-wrapper">
-    <button id="hk-toggle-btn" title="Ocultar / Mostrar" onclick="hkAlternarMenu()">👁️</button>
-    
-    <div id="hk-save-panel">
-        <button class="hk-mini-btn" onclick="hkExportarSave()">Guardar</button>
-        <button class="hk-mini-btn" onclick="document.getElementById('hk-file-input').click()">Load</button>
-        <input type="file" id="hk-file-input" accept=".json" style="display:none" onchange="hkImportarSave(event)">
+    <div id="unity-container">
+      <canvas id="unity-canvas" width="1280" height="720"></canvas>
     </div>
 
-    <div id="hk-notif"></div>
-</div>
+    <div id="hk-freeze" class="oculto">
+      <div class="hk-box">
+        <h2 id="hk-freeze-title">El juego se congeló</h2>
+        <p id="hk-freeze-msg">
+          Se perdió el contexto gráfico (pantalla blanca). Recarga para
+          continuar; tu progreso guardado no se pierde.
+        </p>
+        <button class="principal" onclick="location.reload()">
+          Recargar juego
+        </button>
+        <button onclick="document.getElementById('hk-freeze').classList.add('oculto')">
+          Ocultar este aviso
+        </button>
+      </div>
+    </div>
 
-<script>
-    function hkAlternarMenu() {
-        document.getElementById('hk-save-panel').classList.toggle('oculto');
-    }
+    <div id="hk-save-wrapper">
+      <button class="hk-ico-btn" title="Recargar" onclick="location.reload()">↻</button>
+      <button class="hk-ico-btn" title="Ocultar / Mostrar" onclick="hkAlternarMenu()">👁️</button>
+      <div id="hk-save-panel" class="oculto">
+        <button class="hk-mini-btn" onclick="hkExportarSave()">Guardar</button>
+        <button class="hk-mini-btn" onclick="document.getElementById('hk-file-input').click()">Load</button>
+        <input type="file" id="hk-file-input" accept=".json" style="display:none" onchange="hkImportarSave(event)" />
+      </div>
+      <div id="hk-notif"></div>
+    </div>
 
-    // Guarda todo el progreso del navegador en un archivo descargable
-    function hkExportarSave() {
+    <script>
+      /* ================= RESOLUCIÓN LIMITADA ================= */
+      // Se renderiza como máximo a 1280x720 y se escala por CSS.
+      // Esto es lo que evita que la GPU se sature con los flashes de los jefes.
+      const MAX_W = 1280;
+      const MAX_H = 720;
+      const canvas = document.getElementById("unity-canvas");
+
+      function ajustarCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const escala = Math.min(1, MAX_W / vw, MAX_H / vh);
+        const w = Math.max(320, Math.round(vw * escala));
+        const h = Math.max(180, Math.round(vh * escala));
+        canvas.width = w;
+        canvas.height = h;
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
+      }
+      ajustarCanvas();
+      window.addEventListener("resize", ajustarCanvas);
+
+      /* ================= RECUPERACIÓN DE CONTEXTO ================= */
+      const cajaFreeze = document.getElementById("hk-freeze");
+      const tituloFreeze = document.getElementById("hk-freeze-title");
+      const msgFreeze = document.getElementById("hk-freeze-msg");
+      let avisoMostrado = false;
+
+      function mostrarAviso(titulo, msg) {
+        tituloFreeze.textContent = titulo;
+        msgFreeze.textContent = msg;
+        cajaFreeze.classList.remove("oculto");
+        avisoMostrado = true;
+      }
+
+      canvas.addEventListener(
+        "webglcontextlost",
+        (e) => {
+          e.preventDefault(); // permite que el navegador lo restaure
+          mostrarAviso(
+            "La GPU se cayó",
+            "El navegador perdió el contexto gráfico. Recarga para volver a jugar; tu guardado sigue en localStorage.",
+          );
+        },
+        false,
+      );
+
+      canvas.addEventListener(
+        "webglcontextrestored",
+        () => {
+          mostrarAviso(
+            "Contexto restaurado",
+            "Si la pantalla sigue en blanco o sin respuesta, recarga.",
+          );
+        },
+        false,
+      );
+
+      /* ================= VIGILANTE DE CONGELAMIENTO ================= */
+      let ultimoFrame = performance.now();
+      (function bucle() {
+        ultimoFrame = performance.now();
+        requestAnimationFrame(bucle);
+      })();
+
+      document.addEventListener("visibilitychange", () => {
+        ultimoFrame = performance.now();
+      });
+
+      setInterval(() => {
+        if (document.visibilityState !== "visible") return;
+        if (performance.now() - ultimoFrame > 4000) {
+          mostrarAviso(
+            "El juego se congeló",
+            "No hay respuesta desde hace varios segundos. Recarga para continuar; tu guardado no se pierde.",
+          );
+          ultimoFrame = performance.now();
+        }
+      }, 1000);
+
+      /* ================= CARGA SIN DOBLE COPIA ================= */
+      const loadingText = document.getElementById("loading-text");
+      let totalBytes = 0;
+      let loadedBytes = 0;
+
+      function partes(file, desde, hasta) {
+        const lista = [];
+        for (let i = desde; i <= hasta; i++) lista.push(file + ".part" + i);
+        return lista;
+      }
+
+      async function tamano(url) {
+        try {
+          const r = await fetch(url, { method: "HEAD" });
+          return parseInt(r.headers.get("Content-Length") || "0", 10);
+        } catch {
+          return 0;
+        }
+      }
+
+      // Devuelve el array de trozos SIN concatenarlos en un buffer nuevo.
+      // Blob acepta el array directamente -> se ahorra ~860 MB de RAM.
+      async function descargarParte(url) {
+        const res = await fetch(url);
+        const reader = res.body.getReader();
+        const trozos = [];
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          trozos.push(value);
+          loadedBytes += value.length;
+          const mb = (loadedBytes / 1048576).toFixed(1);
+          const tot = totalBytes ? (totalBytes / 1048576).toFixed(0) : "?";
+          loadingText.textContent = "CARGANDO… " + mb + " MB / " + tot + " MB";
+        }
+        return trozos;
+      }
+
+      async function descargarTodo(lista) {
+        const partesTrozos = await Promise.all(lista.map(descargarParte));
+        return partesTrozos.flat();
+      }
+
+      (async () => {
+        const partesData = partes("Build/hk.data", 1, 42);
+        const partesWasm = partes("Build/hk.wasm", 1, 2);
+        const todas = [...partesData, ...partesWasm];
+
+        const tamanos = await Promise.all(todas.map(tamano));
+        totalBytes = tamanos.reduce((a, b) => a + b, 0);
+
+        const [dataTrozos, wasmTrozos] = await Promise.all([
+          descargarTodo(partesData),
+          descargarTodo(partesWasm),
+        ]);
+
+        const dataUrl = URL.createObjectURL(new Blob(dataTrozos));
+        const wasmUrl = URL.createObjectURL(new Blob(wasmTrozos));
+
+        const config = {
+          dataUrl: dataUrl,
+          frameworkUrl: "Build/hk.framework.js",
+          codeUrl: wasmUrl,
+          streamingAssetsUrl:
+            "https://cdn.jsdelivr.net/gh/web-ports/hollow-knight@latest/StreamingAssets",
+          companyName: "Team Cherry & Truffled",
+          productName: "Hollow Knight",
+          productVersion: "1.0",
+          devicePixelRatio: 1, // no duplicar píxeles
+        };
+
+        const script = document.createElement("script");
+        script.src = "Build/hk.loader.js";
+        script.onload = () => {
+          createUnityInstance(canvas, config, () => {})
+            .then(() => {
+              loadingText.remove();
+            })
+            .catch((m) => mostrarAviso("Error al iniciar", String(m)));
+        };
+        document.body.appendChild(script);
+      })();
+
+      /* ================= GUARDADO ================= */
+      function hkAlternarMenu() {
+        document.getElementById("hk-save-panel").classList.toggle("oculto");
+      }
+
+      function hkExportarSave() {
         const datos = {};
         for (let i = 0; i < localStorage.length; i++) {
-            const clave = localStorage.key(i);
-            datos[clave] = localStorage.getItem(clave);
+          const k = localStorage.key(i);
+          datos[k] = localStorage.getItem(k);
         }
-
-        const blob = new Blob([JSON.stringify(datos)], { type: "application/json" });
+        const blob = new Blob([JSON.stringify(datos)], {
+          type: "application/json",
+        });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
         a.download = "hollow_knight_save.json";
         a.click();
         URL.revokeObjectURL(url);
-        
         hkAviso("Guardado");
-    }
+      }
 
-    // Carga el archivo guardado y recarga el juego para aplicar el progreso
-    function hkImportarSave(event) {
-        const archivo = event.target.files[0];
+      function hkImportarSave(ev) {
+        const archivo = ev.target.files[0];
         if (!archivo) return;
-
         const lector = new FileReader();
-        lector.onload = function(e) {
-            try {
-                const datos = JSON.parse(e.target.result);
-                for (const clave in datos) {
-                    localStorage.setItem(clave, datos[clave]);
-                }
-                hkAviso("Cargando...");
-                setTimeout(() => location.reload(), 600);
-            } catch (err) {
-                hkAviso("Error al cargar");
-            }
+        lector.onload = (e) => {
+          try {
+            const datos = JSON.parse(e.target.result);
+            for (const k in datos) localStorage.setItem(k, datos[k]);
+            hkAviso("Cargando…");
+            setTimeout(() => location.reload(), 600);
+          } catch {
+            hkAviso("Error al cargar");
+          }
         };
         lector.readAsText(archivo);
-    }
+      }
 
-    function hkAviso(texto) {
-        const notif = document.getElementById('hk-notif');
-        notif.textContent = texto;
-        notif.style.opacity = '1';
-        setTimeout(() => { notif.style.opacity = '0'; }, 1500);
-    }
-</script>
+      function hkAviso(t) {
+        const n = document.getElementById("hk-notif");
+        n.textContent = t;
+        n.style.opacity = "1";
+        setTimeout(() => (n.style.opacity = "0"), 1500);
+      }
+    </script>
+  </body>
+</html>

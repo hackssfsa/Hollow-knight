@@ -16,9 +16,22 @@
           this.dispatchEvent(new Event('loadedmetadata'));
           this.dispatchEvent(new Event('canplaythrough'));
           this.dispatchEvent(new Event('ended'));
-        }, 150);
+        }, 100);
         return Promise.resolve();
       };
+
+      const _setSrc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src').set;
+      Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+        set: function(val) {
+          _setSrc.call(this, val);
+          if (typeof val === 'string' && (val.includes('StreamingAssets') || val.endsWith('.mp4') || val.endsWith('.webm'))) {
+            setTimeout(() => {
+              this.dispatchEvent(new Event('ended'));
+              this.dispatchEvent(new Event('error'));
+            }, 100);
+          }
+        }
+      });
     })();
     </script>
     <style>
@@ -275,14 +288,69 @@
         document.getElementById('hk-save-panel').classList.toggle('oculto');
       }
 
-      function hkExportarSave() {
-        const datos = {};
+      function toB64(u8) {
+        let s = '';
+        for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+        return btoa(s);
+      }
+
+      function fromB64(b64) {
+        const s = atob(b64);
+        const u8 = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+        return u8;
+      }
+
+      async function hkExportarSave() {
+        hkAviso("Guardando...");
+        const ls = {};
         for (let i = 0; i < localStorage.length; i++) {
           const clave = localStorage.key(i);
-          datos[clave] = localStorage.getItem(clave);
+          ls[clave] = localStorage.getItem(clave);
         }
 
-        const blob = new Blob([JSON.stringify(datos)], { type: "application/json" });
+        const idb = [];
+        if (indexedDB.databases) {
+          const dbs = await indexedDB.databases();
+          for (const info of dbs) {
+            if (!info.name) continue;
+            const dump = await new Promise((resolve) => {
+              const req = indexedDB.open(info.name);
+              req.onsuccess = (ev) => {
+                const db = ev.target.result;
+                if (!db.objectStoreNames.contains('FILE_DATA')) {
+                  db.close();
+                  return resolve(null);
+                }
+                const tx = db.transaction('FILE_DATA', 'readonly');
+                const st = tx.objectStore('FILE_DATA');
+                const kReq = st.getAllKeys();
+                const vReq = st.getAll();
+                tx.oncomplete = () => {
+                  const items = [];
+                  kReq.result.forEach((k, idx) => {
+                    const v = vReq.result[idx];
+                    if (v && v.contents) {
+                      items.push({
+                        k,
+                        t: v.timestamp ? new Date(v.timestamp).getTime() : Date.now(),
+                        m: v.mode || 33206,
+                        b64: toB64(new Uint8Array(v.contents))
+                      });
+                    }
+                  });
+                  db.close();
+                  resolve(items.length ? { name: info.name, items } : null);
+                };
+                tx.onerror = () => { db.close(); resolve(null); };
+              };
+              req.onerror = () => resolve(null);
+            });
+            if (dump) idb.push(dump);
+          }
+        }
+
+        const blob = new Blob([JSON.stringify({ ls, idb })], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
@@ -298,12 +366,47 @@
         if (!archivo) return;
 
         const lector = new FileReader();
-        lector.onload = function(e) {
+        lector.onload = async function(e) {
           try {
             const datos = JSON.parse(e.target.result);
-            for (const clave in datos) {
-              localStorage.setItem(clave, datos[clave]);
+            const ls = datos.ls || datos;
+            for (const clave in ls) {
+              if (clave !== 'idb') localStorage.setItem(clave, ls[clave]);
             }
+
+            if (Array.isArray(datos.idb)) {
+              for (const dbDump of datos.idb) {
+                await new Promise((resolve) => {
+                  const req = indexedDB.open(dbDump.name);
+                  req.onupgradeneeded = (ev) => {
+                    const db = ev.target.result;
+                    if (!db.objectStoreNames.contains('FILE_DATA')) {
+                      db.createObjectStore('FILE_DATA');
+                    }
+                  };
+                  req.onsuccess = (ev) => {
+                    const db = ev.target.result;
+                    if (!db.objectStoreNames.contains('FILE_DATA')) {
+                      db.close();
+                      return resolve();
+                    }
+                    const tx = db.transaction('FILE_DATA', 'readwrite');
+                    const st = tx.objectStore('FILE_DATA');
+                    for (const item of dbDump.items) {
+                      st.put({
+                        timestamp: new Date(item.t || Date.now()),
+                        mode: item.m || 33206,
+                        contents: fromB64(item.b64)
+                      }, item.k);
+                    }
+                    tx.oncomplete = () => { db.close(); resolve(); };
+                    tx.onerror = () => { db.close(); resolve(); };
+                  };
+                  req.onerror = () => resolve();
+                });
+              }
+            }
+
             hkAviso("Cargando...");
             setTimeout(() => location.reload(), 600);
           } catch (err) {

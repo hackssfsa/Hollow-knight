@@ -60,7 +60,7 @@
       <div id="hk-save-panel" class="oculto">
         <button class="hk-mini-btn save-btn" onclick="hkExportarSave()">Save</button>
         <button class="hk-mini-btn" onclick="document.getElementById('hk-file-input').click()">Load</button>
-        <input type="file" id="hk-file-input" accept=".json,application/json" style="display:none" onchange="hkImportarSave(event)" />
+        <input type="file" id="hk-file-input" accept=".hk,.json,application/octet-stream" style="display:none" onchange="hkImportarSave(event)" />
       </div>
       <div id="hk-notif"></div>
     </div>
@@ -89,9 +89,6 @@
             powerPreference: "high-performance",
             antialias: false,
           });
-          const ctx = origGetContext(type, attrs);
-          log("contexto " + type + " -> " + (ctx ? "OK" : "FALLÓ"));
-          return ctx;
         }
         return origGetContext(type, attrs);
       };
@@ -151,7 +148,6 @@
 
       let ultimoFrame = performance.now();
       let juegoIniciado = false;
-      let blancoDetectado = false;
       let blancos = 0;
       let ultimoDestrabe = 0;
 
@@ -197,7 +193,6 @@
           if (blancos >= 6 && ahora - ultimoDestrabe > 9000) {
             blancos = 0;
             ultimoDestrabe = ahora;
-            blancoDetectado = true;
             mostrarAviso("Pantalla en blanco detectada", "El efecto se quedó en blanco. Pulsa Intentar destrabar; si sigue, Recargar.");
           }
         } else {
@@ -251,7 +246,6 @@
 
         const tamanos = await Promise.all(todas.map(tamano));
         totalBytes = tamanos.reduce((a, b) => a + b, 0);
-        log("tamaño total: " + (totalBytes / 1048576).toFixed(0) + " MB");
 
         const [dataTrozos, wasmTrozos] = await Promise.all([
           descargarTodo(partesData),
@@ -261,7 +255,6 @@
 
         const dataUrl = URL.createObjectURL(new Blob(dataTrozos));
         const wasmUrl = URL.createObjectURL(new Blob(wasmTrozos));
-        log("blobs creados");
 
         const config = {
           dataUrl: dataUrl,
@@ -277,27 +270,17 @@
         const script = document.createElement("script");
         script.src = "Build/hk.loader.js";
         script.onload = () => {
-          log("loader cargado, iniciando motor");
-          createUnityInstance(canvas, config, (p) => {
-            const pct = Math.round(p * 100);
-            if (pct % 10 === 0) log("progreso motor " + pct + "%");
-          })
+          log("loader cargado");
+          createUnityInstance(canvas, config, () => {})
             .then((inst) => {
               window.__unityInstance = inst;
               juegoIniciado = true;
               loadingText.remove();
               log("INSTANCIA CREADA");
               hkAviso("Listo. Usa ☰ para Save / Load", "ok");
-              let vueltas = 0;
-              const chequear = setInterval(() => {
-                vueltas++;
-                if (pantallaBlanca()) log("frame " + vueltas + ": blanco");
-                else log("frame " + vueltas + ": dibujando");
-                if (vueltas >= 6) clearInterval(chequear);
-              }, 1000);
             })
             .catch((m) => {
-              log("FALLÓ createUnityInstance: " + m);
+              log("FALLÓ: " + m);
               mostrarAviso("Error al iniciar", String(m));
             });
         };
@@ -309,7 +292,7 @@
         document.getElementById("hk-save-panel").classList.toggle("oculto");
       }
 
-      const __hkDbs = new Set(["/idbfs", "idbfs", "UnityCache", "unity-idbfs", "file_data", "/idbfs/PlayerPrefs"]);
+      const __hkDbs = new Set(["/idbfs", "idbfs", "unity-idbfs", "file_data", "/idbfs/PlayerPrefs"]);
       if (window.indexedDB && indexedDB.open) {
         const __orig = indexedDB.open.bind(indexedDB);
         indexedDB.open = function (name, version) {
@@ -318,21 +301,64 @@
         };
       }
 
-      function abToB64(buf) {
-        const bytes = new Uint8Array(buf);
-        let bin = "";
-        const CH = 0x8000;
-        for (let i = 0; i < bytes.length; i += CH) {
-          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
-        }
-        return btoa(bin);
+      const enc = new TextEncoder();
+      const dec = new TextDecoder();
+      const MAGIC = [72, 75, 83, 52];
+
+      function u32(n) {
+        const b = new Uint8Array(4);
+        new DataView(b.buffer).setUint32(0, n, true);
+        return b;
+      }
+      function wStr(s) {
+        const b = enc.encode(s);
+        return [u32(b.length), b];
+      }
+      function wBytes(u8) {
+        return [u32(u8.length), u8];
       }
 
-      function b64ToAb(b64) {
-        const bin = atob(b64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        return bytes.buffer;
+      async function wValor(partes, v) {
+        if (v === null || v === undefined) return partes.push(new Uint8Array([0]));
+        if (v instanceof Blob) return partes.push(new Uint8Array([1]), ...wBytes(new Uint8Array(await v.arrayBuffer())));
+        if (v instanceof ArrayBuffer) return partes.push(new Uint8Array([1]), ...wBytes(new Uint8Array(v)));
+        if (ArrayBuffer.isView(v)) return partes.push(new Uint8Array([1]), ...wBytes(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)));
+        if (v instanceof Date) return partes.push(new Uint8Array([2]), ...wStr(v.toISOString()));
+        if (typeof v === "number") return partes.push(new Uint8Array([3]), ...wStr(String(v)));
+        if (typeof v === "boolean") return partes.push(new Uint8Array([4, v ? 1 : 0]));
+        if (typeof v === "string") return partes.push(new Uint8Array([5]), ...wStr(v));
+        return partes.push(new Uint8Array([6]), ...wStr(JSON.stringify(v)));
+      }
+
+      function lector(buf) {
+        const dv = new DataView(buf);
+        let pos = 0;
+        return {
+          u8: () => dv.getUint8(pos++),
+          i32: () => { const v = dv.getUint32(pos, true); pos += 4; return v; },
+          bytes: () => { const n = dv.getUint32(pos, true); pos += 4; return new Uint8Array(buf, pos, n); },
+          str: () => dec.decode(new Uint8Array(buf, (pos += 4) - 4, dv.getUint32(pos - 4, true))),
+          saltar: (n) => { pos += n; },
+          get fin() { return pos >= buf.byteLength; },
+          get pos() { return pos; },
+          set pos(v) { pos = v; },
+        };
+      }
+
+      function saltarValor(L) {
+        const t = L.u8();
+        if (t === 1 || t === 2 || t === 3 || t === 5 || t === 6) L.saltar(L.i32());
+      }
+
+      function rValor(L) {
+        const t = L.u8();
+        if (t === 0) return null;
+        if (t === 1) return L.bytes().slice().buffer;
+        if (t === 2) return new Date(L.str());
+        if (t === 3) return Number(L.str());
+        if (t === 4) return L.u8() === 1;
+        if (t === 5) return L.str();
+        return JSON.parse(L.str());
       }
 
       function syncFS() {
@@ -355,22 +381,6 @@
         });
       }
 
-      async function serializar(v) {
-        if (v instanceof Blob) return { __t: "blob", mime: v.type, data: abToB64(await v.arrayBuffer()) };
-        if (v instanceof ArrayBuffer) return { __t: "ab", data: abToB64(v) };
-        if (ArrayBuffer.isView(v)) return { __t: "ab", data: abToB64(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)) };
-        if (v instanceof Date) return { __t: "date", data: v.toISOString() };
-        return { __t: "raw", data: v };
-      }
-
-      function deserializar(r) {
-        if (!r || typeof r !== "object") return r;
-        if (r.__t === "blob") return new Blob([b64ToAb(r.data)], { type: r.mime });
-        if (r.__t === "ab") return b64ToAb(r.data);
-        if (r.__t === "date") return new Date(r.data);
-        return r.data;
-      }
-
       function leerStore(db, nombre) {
         return new Promise((res) => {
           let tx;
@@ -385,7 +395,7 @@
         });
       }
 
-      function leerDB(info) {
+      function abrirDB(info) {
         return new Promise((res) => {
           let req;
           try {
@@ -395,21 +405,7 @@
           }
           req.onerror = () => res(null);
           req.onblocked = () => res(null);
-          req.onsuccess = async () => {
-            const db = req.result;
-            const salida = { name: db.name, version: db.version, stores: [] };
-            for (const nombre of Array.from(db.objectStoreNames)) {
-              const datos = await leerStore(db, nombre);
-              if (!datos) continue;
-              const records = [];
-              for (let i = 0; i < datos.keys.length; i++) {
-                records.push({ key: datos.keys[i], val: await serializar(datos.vals[i]) });
-              }
-              salida.stores.push({ name: nombre, keyPath: datos.keyPath, autoIncrement: datos.autoIncrement, records });
-            }
-            db.close();
-            res(salida);
-          };
+          req.onsuccess = () => res(req.result);
         });
       }
 
@@ -435,8 +431,8 @@
         return lista;
       }
 
-      const RAIZES = ["/idbfs", "/userfs", "/user", "/save", "/saves", "/persistent", "/home/web_user", "/mnt", "/PlayerPrefs", "/storage"];
-      const TOPE_ARCHIVO = 4 * 1024 * 1024;
+      const RAIZES = ["/idbfs", "/userfs", "/user", "/save", "/saves", "/persistent", "/home/web_user", "/PlayerPrefs", "/storage"];
+      const TOPE_ARCHIVO = 1 * 1024 * 1024;
       const TOPE_TOTAL = 30 * 1024 * 1024;
 
       function leerMemFS() {
@@ -447,19 +443,19 @@
           if (!fs || !fs.readdir || !fs.stat) return salida;
           const vistos = new Set();
 
-          function agregarArchivo(full) {
+          function agregar(full) {
             if (usado >= TOPE_TOTAL) return;
             let st;
             try { st = fs.stat(full); } catch { return; }
             if (!fs.isFile(st.mode)) return;
             const tam = st.size || 0;
-            if (tam > TOPE_ARCHIVO) return;
-            if (usado + tam > TOPE_TOTAL) return;
+            if (tam > TOPE_ARCHIVO || usado + tam > TOPE_TOTAL) return;
             try {
               const d = fs.readFile(full);
-              const b64 = abToB64(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength));
-              usado += b64.length;
-              salida.push({ p: full, d: b64 });
+              const copia = new Uint8Array(d.length);
+              copia.set(d);
+              usado += copia.length;
+              salida.push({ p: full, d: copia });
             } catch {}
           }
 
@@ -475,93 +471,104 @@
               let st;
               try { st = fs.stat(full); } catch { continue; }
               if (fs.isDir(st.mode)) dentro(full, prof + 1);
-              else agregarArchivo(full);
+              else agregar(full);
             }
           }
 
-          let encontrada = false;
+          let hallada = false;
           for (const raiz of RAIZES) {
             try {
               if (fs.analyzePath && fs.analyzePath(raiz).exists) {
-                encontrada = true;
+                hallada = true;
                 dentro(raiz, 0);
               }
             } catch {}
           }
-          if (!encontrada) dentro("/", 0);
+          if (!hallada) dentro("/", 0);
         } catch {}
         return salida;
       }
 
-      async function restaurarMemFS(archivos) {
-        try {
-          const fs = window.__unityInstance?.Module?.FS;
-          if (!fs || !archivos || !archivos.length) return;
-          for (const item of archivos) {
-            const trozos = item.p.split("/").filter(Boolean);
-            let dir = "";
-            for (let i = 0; i < trozos.length - 1; i++) {
-              dir += "/" + trozos[i];
-              try { fs.mkdir(dir); } catch {}
-            }
-            try { fs.writeFile(item.p, new Uint8Array(b64ToAb(item.d))); } catch {}
-          }
-          await syncFS();
-        } catch {}
-      }
-
       async function hkExportarSave() {
         try {
-          hkAviso("Empaquetando partida…");
+          hkAviso("Empaquetando…");
           await syncFS();
           await new Promise((r) => setTimeout(r, 400));
 
-          const datos = { tipo: "hk-save-v2", fecha: Date.now(), local: {}, dbs: [], memfs: [] };
+          const partes = [];
+          partes.push(new Uint8Array(MAGIC));
+          let nLocal = 0;
+          let nReg = 0;
+          let nArch = 0;
 
           for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);
-            datos.local[k] = localStorage.getItem(k);
+            partes.push(new Uint8Array([76]));
+            partes.push(...wStr(k));
+            await wValor(partes, localStorage.getItem(k));
+            nLocal++;
           }
 
           for (const info of await listarDBs()) {
             if (!info || !info.name) continue;
-            const d = await leerDB(info);
-            if (d && d.stores.length) datos.dbs.push(d);
+            const db = await abrirDB(info);
+            if (!db) continue;
+            for (const nombre of Array.from(db.objectStoreNames)) {
+              const datos = await leerStore(db, nombre);
+              if (!datos) continue;
+              for (let i = 0; i < datos.keys.length; i++) {
+                partes.push(new Uint8Array([68]));
+                partes.push(...wStr(db.name));
+                partes.push(u32(db.version));
+                partes.push(...wStr(nombre));
+                partes.push(new Uint8Array([datos.keyPath ? 1 : 0, datos.autoIncrement ? 1 : 0]));
+                if (datos.keyPath) partes.push(...wStr(datos.keyPath));
+                await wValor(partes, datos.keys[i]);
+                await wValor(partes, datos.vals[i]);
+                nReg++;
+              }
+            }
+            db.close();
           }
 
-          datos.memfs = leerMemFS();
+          for (const item of leerMemFS()) {
+            partes.push(new Uint8Array([70]));
+            partes.push(...wStr(item.p));
+            partes.push(...wBytes(item.d));
+            nArch++;
+          }
 
-          const registros = datos.dbs.reduce((n, d) => n + d.stores.reduce((m, s) => m + s.records.length, 0), 0);
-
-          if (!registros && !datos.memfs.length && !Object.keys(datos.local).length) {
+          if (!nLocal && !nReg && !nArch) {
             hkAviso("No hay datos. Siéntate en un banco y guarda en el juego primero.", "error");
             return;
           }
 
-          let texto;
-          try {
-            texto = JSON.stringify(datos);
-          } catch {
-            datos.memfs = [];
-            texto = JSON.stringify(datos);
-          }
-
-          const blob = new Blob([texto], { type: "application/json" });
+          const blob = new Blob(partes, { type: "application/octet-stream" });
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
-          a.download = "hollow_knight_save.json";
+          a.download = "hollow_knight_save.hk";
           a.style.display = "none";
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
           setTimeout(() => URL.revokeObjectURL(url), 15000);
 
-          const mb = (blob.size / 1048576).toFixed(1);
-          hkAviso("Save listo (" + mb + " MB): " + datos.memfs.length + " archivos + " + registros + " registros", "ok");
+          const kb = (blob.size / 1024).toFixed(0);
+          hkAviso("Save listo (" + kb + " KB): " + nArch + " archivos, " + nReg + " registros", "ok");
+          log("SAVE OK " + kb + " KB");
         } catch (err) {
           hkAviso("Error en Save: " + (err?.message || "falló"), "error");
+          log("SAVE ERROR: " + (err?.message || err));
         }
+      }
+
+      function crearStoreSiFalta(db, s) {
+        if (db.objectStoreNames.contains(s.name)) return;
+        const opciones = {};
+        if (s.keyPath) opciones.keyPath = s.keyPath;
+        if (s.autoIncrement) opciones.autoIncrement = true;
+        try { db.createObjectStore(s.name, opciones); } catch {}
       }
 
       function restaurarDB(d) {
@@ -572,13 +579,7 @@
           req.onblocked = () => res(false);
           req.onupgradeneeded = () => {
             const db = req.result;
-            for (const s of d.stores) {
-              if (db.objectStoreNames.contains(s.name)) continue;
-              const opciones = {};
-              if (s.keyPath) opciones.keyPath = s.keyPath;
-              if (s.autoIncrement) opciones.autoIncrement = true;
-              try { db.createObjectStore(s.name, opciones); } catch {}
-            }
+            for (const s of d.stores) crearStoreSiFalta(db, s);
           };
           req.onsuccess = () => {
             const db = req.result;
@@ -593,10 +594,9 @@
               const st = tx.objectStore(s.name);
               st.clear();
               for (const r of s.records) {
-                const valor = deserializar(r.val);
                 try {
-                  if (s.keyPath) st.put(valor);
-                  else st.put(valor, r.key);
+                  if (s.keyPath) st.put(r.val);
+                  else st.put(r.val, r.key);
                 } catch {}
               }
             }
@@ -607,45 +607,116 @@
         });
       }
 
+      async function restaurarMemFS(archivos) {
+        try {
+          const fs = window.__unityInstance?.Module?.FS;
+          if (!fs || !archivos || !archivos.length) return;
+          for (const item of archivos) {
+            const trozos = item.p.split("/").filter(Boolean);
+            let dir = "";
+            for (let i = 0; i < trozos.length - 1; i++) {
+              dir += "/" + trozos[i];
+              try { fs.mkdir(dir); } catch {}
+            }
+            try { fs.writeFile(item.p, item.d); } catch {}
+          }
+          await syncFS();
+        } catch {}
+      }
+
+      async function aplicarBinario(buf) {
+        const L = lector(buf);
+        for (const m of MAGIC) if (L.u8() !== m) throw new Error("formato");
+
+        const dbs = new Map();
+        const memfs = [];
+
+        while (!L.fin) {
+          const t = L.u8();
+          if (t === 76) {
+            const k = L.str();
+            const v = rValor(L);
+            try { localStorage.setItem(k, v); } catch {}
+          } else if (t === 70) {
+            const p = L.str();
+            memfs.push({ p, d: L.bytes().slice() });
+          } else if (t === 68) {
+            const dbn = L.str();
+            const ver = L.i32();
+            const stn = L.str();
+            const flags = L.u8();
+            const ai = L.u8();
+            const kp = flags & 1 ? L.str() : null;
+            const key = rValor(L);
+            const val = rValor(L);
+            if (!dbs.has(dbn)) dbs.set(dbn, { name: dbn, version: ver, stores: new Map() });
+            const d = dbs.get(dbn);
+            if (!d.stores.has(stn)) d.stores.set(stn, { name: stn, keyPath: kp, autoIncrement: ai === 1, records: [] });
+            d.stores.get(stn).records.push({ key, val });
+          } else {
+            break;
+          }
+        }
+
+        for (const d of dbs.values()) {
+          await restaurarDB({ name: d.name, version: d.version, stores: Array.from(d.stores.values()) });
+        }
+        await restaurarMemFS(memfs);
+      }
+
       function hkImportarSave(ev) {
         const archivo = ev.target.files[0];
         if (!archivo) return;
         hkAviso("Leyendo archivo…");
-        const lector = new FileReader();
-        lector.onload = async (e) => {
+        const lectorArchivo = new FileReader();
+        lectorArchivo.onload = async (e) => {
           try {
-            const datos = JSON.parse(e.target.result);
-            if (!datos || (!datos.dbs && !datos.local && !datos.memfs)) {
-              hkAviso("Load: archivo inválido", "error");
-              return;
+            const buf = e.target.result;
+            const primero = new Uint8Array(buf, 0, 1)[0];
+            if (primero === 123) {
+              const datos = JSON.parse(new TextDecoder().decode(new Uint8Array(buf)));
+              for (const k in datos.local || {}) {
+                try { localStorage.setItem(k, datos.local[k]); } catch {}
+              }
+              for (const d of datos.dbs || []) {
+                await restaurarDB({
+                  name: d.name,
+                  version: d.version,
+                  stores: d.stores.map((s) => ({
+                    name: s.name,
+                    keyPath: s.keyPath,
+                    autoIncrement: s.autoIncrement,
+                    records: s.records.map((r) => ({ key: r.val?.key, val: r.val })),
+                  })),
+                });
+              }
+            } else {
+              await aplicarBinario(buf);
             }
-            for (const k in datos.local || {}) {
-              try { localStorage.setItem(k, datos.local[k]); } catch {}
-            }
-            for (const d of datos.dbs || []) await restaurarDB(d);
-            await restaurarMemFS(datos.memfs);
             await syncFS();
             hkAviso("Load exitoso. Reiniciando…", "ok");
+            log("LOAD OK");
             setTimeout(() => location.reload(), 800);
-          } catch {
-            hkAviso("Load: no se pudo leer el archivo", "error");
+          } catch (err) {
+            hkAviso("Load: archivo inválido o dañado", "error");
+            log("LOAD ERROR: " + (err?.message || err));
           } finally {
             ev.target.value = "";
           }
         };
-        lector.onerror = () => {
-          hkAviso("Load: error al abrir el archivo", "error");
+        lectorArchivo.onerror = () => {
+          hkAviso("Load: no se pudo abrir", "error");
           ev.target.value = "";
         };
-        lector.readAsText(archivo);
+        lectorArchivo.readAsArrayBuffer(archivo);
       }
 
       let notifTimer = null;
       function hkAviso(t, tipo = "") {
         const n = document.getElementById("hk-notif");
         n.textContent = t;
-        n.className = tipo;
         n.style.opacity = "1";
+        n.className = tipo;
         if (notifTimer) clearTimeout(notifTimer);
         notifTimer = setTimeout(() => {
           n.style.opacity = "0";

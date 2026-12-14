@@ -9,6 +9,7 @@
       #unity-container { position: fixed; inset: 0; background: #000; }
       #unity-canvas { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: block; background: #000; }
       #loading-text { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font: 28px monospace; z-index: 10; pointer-events: none; background: #000; }
+      #hk-log { position: fixed; left: 6px; bottom: 6px; z-index: 999998; max-width: 46%; max-height: 42%; overflow: hidden; font: 10px/1.4 monospace; color: #a5f3fc; background: rgba(0,0,0,0.72); border: 1px solid #334155; border-radius: 4px; padding: 5px 7px; white-space: pre-wrap; pointer-events: none; }
       #hk-freeze { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.88); font-family: system-ui, sans-serif; color: #e2e8f0; }
       #hk-freeze.oculto { display: none; }
       .hk-box { background: #11151f; border: 1px solid #475569; border-radius: 8px; padding: 22px 26px; text-align: center; max-width: 380px; }
@@ -34,6 +35,7 @@
   </head>
   <body>
     <div id="loading-text">CARGANDO…</div>
+    <div id="hk-log"></div>
 
     <div id="unity-container">
       <canvas id="unity-canvas" width="1280" height="720"></canvas>
@@ -42,7 +44,613 @@
     <div id="hk-freeze" class="oculto">
       <div class="hk-box">
         <h2 id="hk-freeze-title">El juego se congeló</h2>
-        <p id="hk-freeze-msg">Se trabó en una transición o efecto de pantalla. Puedes intentar destrabar o recargar sin perder tu guardado.</p>
+        <p id="hk-freeze-msg">Se trabó. Puedes intentar destrabar o recargar sin perder tu guardado.</p>
         <button class="principal" onclick="hkIntentarDestrabar()">Intentar destrabar pantalla</button>
         <button onclick="location.reload()">Recargar juego</button>
-        <button onclick="document.exitFullscreen?.
+        <button onclick="document.exitFullscreen?.()">Salir de pantalla completa</button>
+        <button onclick="document.getElementById('hk-freeze').classList.add('oculto')">Ocultar este aviso</button>
+      </div>
+    </div>
+
+    <div id="hk-save-wrapper">
+      <div class="hk-top-btns">
+        <button class="hk-ico-btn" title="Recargar juego" onclick="location.reload()">↻</button>
+        <button class="hk-ico-btn" title="Mostrar / Ocultar menú" onclick="hkAlternarMenu()">☰</button>
+      </div>
+      <div id="hk-save-panel" class="oculto">
+        <button class="hk-mini-btn save-btn" onclick="hkExportarSave()">Save</button>
+        <button class="hk-mini-btn" onclick="document.getElementById('hk-file-input').click()">Load</button>
+        <input type="file" id="hk-file-input" accept=".json,application/json" style="display:none" onchange="hkImportarSave(event)" />
+      </div>
+      <div id="hk-notif"></div>
+    </div>
+
+    <script>
+      const cajaLog = document.getElementById("hk-log");
+      const lineas = [];
+      function log(m) {
+        const t = new Date().toLocaleTimeString();
+        lineas.push(t + "  " + m);
+        while (lineas.length > 14) lineas.shift();
+        cajaLog.textContent = lineas.join("\n");
+      }
+      window.addEventListener("error", (e) => log("ERROR: " + (e.message || e.type)));
+      window.addEventListener("unhandledrejection", (e) => log("PROMESA: " + (e.reason?.message || e.reason)));
+
+      const MAX_W = 1280;
+      const MAX_H = 720;
+      const canvas = document.getElementById("unity-canvas");
+
+      const origGetContext = canvas.getContext.bind(canvas);
+      canvas.getContext = function (type, attrs) {
+        if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
+          attrs = Object.assign({}, attrs, {
+            preserveDrawingBuffer: true,
+            powerPreference: "high-performance",
+            antialias: false,
+          });
+          const ctx = origGetContext(type, attrs);
+          log("contexto " + type + " -> " + (ctx ? "OK" : "FALLÓ"));
+          return ctx;
+        }
+        return origGetContext(type, attrs);
+      };
+
+      function ajustarCanvas(forzar) {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const escala = Math.min(1, MAX_W / vw, MAX_H / vh);
+        const w = Math.max(320, Math.round(vw * escala));
+        const h = Math.max(180, Math.round(vh * escala));
+        if (!forzar && canvas.width === w && canvas.height === h) return false;
+        canvas.width = w;
+        canvas.height = h;
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
+        return true;
+      }
+      ajustarCanvas(true);
+      window.addEventListener("resize", () => ajustarCanvas(false));
+
+      const cajaFreeze = document.getElementById("hk-freeze");
+      const tituloFreeze = document.getElementById("hk-freeze-title");
+      const msgFreeze = document.getElementById("hk-freeze-msg");
+
+      function mostrarAviso(titulo, msg) {
+        tituloFreeze.textContent = titulo;
+        msgFreeze.textContent = msg;
+        cajaFreeze.classList.remove("oculto");
+      }
+
+      function hkIntentarDestrabar() {
+        cajaFreeze.classList.add("oculto");
+        try {
+          if (ajustarCanvas(true)) window.dispatchEvent(new Event("resize"));
+          window.focus();
+          canvas.focus();
+          const mod = window.__unityInstance?.Module;
+          if (mod && typeof mod.resumeMainLoop === "function") mod.resumeMainLoop();
+          document.dispatchEvent(new Event("visibilitychange"));
+          hkAviso("Intentando restaurar pantalla…", "ok");
+        } catch {
+          hkAviso("No se pudo destrabar, usa Recargar", "error");
+        }
+      }
+
+      canvas.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        log("CONTEXTO PERDIDO");
+        mostrarAviso("La GPU se detuvo", "El navegador pausó los gráficos. Pulsa Intentar destrabar o Recargar.");
+      }, false);
+
+      canvas.addEventListener("webglcontextrestored", () => {
+        log("CONTEXTO RESTAURADO");
+        cajaFreeze.classList.add("oculto");
+        ajustarCanvas(true);
+      }, false);
+
+      let ultimoFrame = performance.now();
+      let juegoIniciado = false;
+      let blancoDetectado = false;
+      let blancos = 0;
+      let ultimoDestrabe = 0;
+
+      (function bucle() {
+        ultimoFrame = performance.now();
+        requestAnimationFrame(bucle);
+      })();
+
+      document.addEventListener("visibilitychange", () => {
+        ultimoFrame = performance.now();
+      });
+
+      function pantallaBlanca() {
+        if (!juegoIniciado || document.visibilityState !== "visible") return false;
+        try {
+          const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+          if (!gl) return false;
+          if (gl.isContextLost()) return true;
+          const w = canvas.width;
+          const h = canvas.height;
+          if (w < 10 || h < 10) return false;
+          const px = new Uint8Array(4);
+          for (const [fx, fy] of [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) {
+            gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            if (px[0] < 246 || px[1] < 246 || px[2] < 246) return false;
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      setInterval(() => {
+        if (document.visibilityState !== "visible") return;
+        const ahora = performance.now();
+        if (ahora - ultimoFrame > 3000) {
+          mostrarAviso("El juego se congeló", "Se trabó. Pulsa Intentar destrabar o Recargar.");
+          ultimoFrame = ahora;
+          return;
+        }
+        if (pantallaBlanca()) {
+          blancos++;
+          if (blancos >= 6 && ahora - ultimoDestrabe > 9000) {
+            blancos = 0;
+            ultimoDestrabe = ahora;
+            blancoDetectado = true;
+            mostrarAviso("Pantalla en blanco detectada", "El efecto se quedó en blanco. Pulsa Intentar destrabar; si sigue, Recargar.");
+          }
+        } else {
+          blancos = 0;
+        }
+      }, 800);
+
+      const loadingText = document.getElementById("loading-text");
+      let totalBytes = 0;
+      let loadedBytes = 0;
+
+      function partes(file, desde, hasta) {
+        const lista = [];
+        for (let i = desde; i <= hasta; i++) lista.push(file + ".part" + i);
+        return lista;
+      }
+
+      async function tamano(url) {
+        try {
+          const r = await fetch(url, { method: "HEAD" });
+          return parseInt(r.headers.get("Content-Length") || "0", 10);
+        } catch { return 0; }
+      }
+
+      async function descargarParte(url) {
+        const res = await fetch(url);
+        const reader = res.body.getReader();
+        const trozos = [];
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          trozos.push(value);
+          loadedBytes += value.length;
+          const mb = (loadedBytes / 1048576).toFixed(1);
+          const tot = totalBytes ? (totalBytes / 1048576).toFixed(0) : "?";
+          loadingText.textContent = "CARGANDO… " + mb + " MB / " + tot + " MB";
+        }
+        return trozos;
+      }
+
+      async function descargarTodo(lista) {
+        const partesTrozos = await Promise.all(lista.map(descargarParte));
+        return partesTrozos.flat();
+      }
+
+      (async () => {
+        log("inicio descarga");
+        const partesData = partes("Build/hk.data", 1, 42);
+        const partesWasm = partes("Build/hk.wasm", 1, 2);
+        const todas = [...partesData, ...partesWasm];
+
+        const tamanos = await Promise.all(todas.map(tamano));
+        totalBytes = tamanos.reduce((a, b) => a + b, 0);
+        log("tamaño total: " + (totalBytes / 1048576).toFixed(0) + " MB");
+
+        const [dataTrozos, wasmTrozos] = await Promise.all([
+          descargarTodo(partesData),
+          descargarTodo(partesWasm),
+        ]);
+        log("descarga completa");
+
+        const dataUrl = URL.createObjectURL(new Blob(dataTrozos));
+        const wasmUrl = URL.createObjectURL(new Blob(wasmTrozos));
+        log("blobs creados");
+
+        const config = {
+          dataUrl: dataUrl,
+          frameworkUrl: "Build/hk.framework.js",
+          codeUrl: wasmUrl,
+          streamingAssetsUrl: "https://cdn.jsdelivr.net/gh/web-ports/hollow-knight@latest/StreamingAssets",
+          companyName: "Team Cherry & Truffled",
+          productName: "Hollow Knight",
+          productVersion: "1.0",
+          devicePixelRatio: 1,
+        };
+
+        const script = document.createElement("script");
+        script.src = "Build/hk.loader.js";
+        script.onload = () => {
+          log("loader cargado, iniciando motor");
+          createUnityInstance(canvas, config, (p) => {
+            const pct = Math.round(p * 100);
+            if (pct % 10 === 0) log("progreso motor " + pct + "%");
+          })
+            .then((inst) => {
+              window.__unityInstance = inst;
+              juegoIniciado = true;
+              loadingText.remove();
+              log("INSTANCIA CREADA");
+              hkAviso("Listo. Usa ☰ para Save / Load", "ok");
+              let vueltas = 0;
+              const chequear = setInterval(() => {
+                vueltas++;
+                if (pantallaBlanca()) log("frame " + vueltas + ": blanco");
+                else log("frame " + vueltas + ": dibujando");
+                if (vueltas >= 6) clearInterval(chequear);
+              }, 1000);
+            })
+            .catch((m) => {
+              log("FALLÓ createUnityInstance: " + m);
+              mostrarAviso("Error al iniciar", String(m));
+            });
+        };
+        script.onerror = () => log("no se pudo cargar hk.loader.js");
+        document.body.appendChild(script);
+      })();
+
+      function hkAlternarMenu() {
+        document.getElementById("hk-save-panel").classList.toggle("oculto");
+      }
+
+      const __hkDbs = new Set(["/idbfs", "idbfs", "UnityCache", "unity-idbfs", "file_data", "/idbfs/PlayerPrefs"]);
+      if (window.indexedDB && indexedDB.open) {
+        const __orig = indexedDB.open.bind(indexedDB);
+        indexedDB.open = function (name, version) {
+          if (name) __hkDbs.add(String(name));
+          return arguments.length > 1 ? __orig(name, version) : __orig(name);
+        };
+      }
+
+      function abToB64(buf) {
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        const CH = 0x8000;
+        for (let i = 0; i < bytes.length; i += CH) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+        }
+        return btoa(bin);
+      }
+
+      function b64ToAb(b64) {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes.buffer;
+      }
+
+      function syncFS() {
+        return new Promise((r) => {
+          const t = setTimeout(r, 3000);
+          try {
+            const fs = window.__unityInstance?.Module?.FS;
+            if (!fs || typeof fs.syncfs !== "function") {
+              clearTimeout(t);
+              return r();
+            }
+            fs.syncfs(false, () => {
+              clearTimeout(t);
+              r();
+            });
+          } catch {
+            clearTimeout(t);
+            r();
+          }
+        });
+      }
+
+      async function serializar(v) {
+        if (v instanceof Blob) return { __t: "blob", mime: v.type, data: abToB64(await v.arrayBuffer()) };
+        if (v instanceof ArrayBuffer) return { __t: "ab", data: abToB64(v) };
+        if (ArrayBuffer.isView(v)) return { __t: "ab", data: abToB64(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)) };
+        if (v instanceof Date) return { __t: "date", data: v.toISOString() };
+        return { __t: "raw", data: v };
+      }
+
+      function deserializar(r) {
+        if (!r || typeof r !== "object") return r;
+        if (r.__t === "blob") return new Blob([b64ToAb(r.data)], { type: r.mime });
+        if (r.__t === "ab") return b64ToAb(r.data);
+        if (r.__t === "date") return new Date(r.data);
+        return r.data;
+      }
+
+      function leerStore(db, nombre) {
+        return new Promise((res) => {
+          let tx;
+          try { tx = db.transaction(nombre, "readonly"); } catch { return res(null); }
+          const st = tx.objectStore(nombre);
+          const meta = { keyPath: st.keyPath, autoIncrement: st.autoIncrement };
+          const kq = st.getAllKeys();
+          const vq = st.getAll();
+          tx.oncomplete = () => res({ name: nombre, ...meta, keys: kq.result, vals: vq.result });
+          tx.onerror = () => res(null);
+          tx.onabort = () => res(null);
+        });
+      }
+
+      function leerDB(info) {
+        return new Promise((res) => {
+          let req;
+          try {
+            req = info.version ? indexedDB.open(info.name, info.version) : indexedDB.open(info.name);
+          } catch {
+            return res(null);
+          }
+          req.onerror = () => res(null);
+          req.onblocked = () => res(null);
+          req.onsuccess = async () => {
+            const db = req.result;
+            const salida = { name: db.name, version: db.version, stores: [] };
+            for (const nombre of Array.from(db.objectStoreNames)) {
+              const datos = await leerStore(db, nombre);
+              if (!datos) continue;
+              const records = [];
+              for (let i = 0; i < datos.keys.length; i++) {
+                records.push({ key: datos.keys[i], val: await serializar(datos.vals[i]) });
+              }
+              salida.stores.push({ name: nombre, keyPath: datos.keyPath, autoIncrement: datos.autoIncrement, records });
+            }
+            db.close();
+            res(salida);
+          };
+        });
+      }
+
+      async function listarDBs() {
+        const vistos = new Set();
+        const lista = [];
+        if (indexedDB.databases) {
+          try {
+            for (const d of await indexedDB.databases()) {
+              if (d && d.name && !vistos.has(d.name)) {
+                vistos.add(d.name);
+                lista.push({ name: d.name, version: d.version });
+              }
+            }
+          } catch {}
+        }
+        for (const name of __hkDbs) {
+          if (!vistos.has(name)) {
+            vistos.add(name);
+            lista.push({ name });
+          }
+        }
+        return lista;
+      }
+
+      const RAIZES = ["/idbfs", "/userfs", "/user", "/save", "/saves", "/persistent", "/home/web_user", "/mnt", "/PlayerPrefs", "/storage"];
+      const TOPE_ARCHIVO = 4 * 1024 * 1024;
+      const TOPE_TOTAL = 30 * 1024 * 1024;
+
+      function leerMemFS() {
+        const salida = [];
+        let usado = 0;
+        try {
+          const fs = window.__unityInstance?.Module?.FS;
+          if (!fs || !fs.readdir || !fs.stat) return salida;
+          const vistos = new Set();
+
+          function agregarArchivo(full) {
+            if (usado >= TOPE_TOTAL) return;
+            let st;
+            try { st = fs.stat(full); } catch { return; }
+            if (!fs.isFile(st.mode)) return;
+            const tam = st.size || 0;
+            if (tam > TOPE_ARCHIVO) return;
+            if (usado + tam > TOPE_TOTAL) return;
+            try {
+              const d = fs.readFile(full);
+              const b64 = abToB64(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength));
+              usado += b64.length;
+              salida.push({ p: full, d: b64 });
+            } catch {}
+          }
+
+          function dentro(ruta, prof) {
+            if (prof > 6 || usado >= TOPE_TOTAL) return;
+            let entradas = [];
+            try { entradas = fs.readdir(ruta); } catch { return; }
+            for (const n of entradas) {
+              if (n === "." || n === "..") continue;
+              const full = ruta === "/" ? "/" + n : ruta + "/" + n;
+              if (vistos.has(full)) continue;
+              vistos.add(full);
+              let st;
+              try { st = fs.stat(full); } catch { continue; }
+              if (fs.isDir(st.mode)) dentro(full, prof + 1);
+              else agregarArchivo(full);
+            }
+          }
+
+          let encontrada = false;
+          for (const raiz of RAIZES) {
+            try {
+              if (fs.analyzePath && fs.analyzePath(raiz).exists) {
+                encontrada = true;
+                dentro(raiz, 0);
+              }
+            } catch {}
+          }
+          if (!encontrada) dentro("/", 0);
+        } catch {}
+        return salida;
+      }
+
+      async function restaurarMemFS(archivos) {
+        try {
+          const fs = window.__unityInstance?.Module?.FS;
+          if (!fs || !archivos || !archivos.length) return;
+          for (const item of archivos) {
+            const trozos = item.p.split("/").filter(Boolean);
+            let dir = "";
+            for (let i = 0; i < trozos.length - 1; i++) {
+              dir += "/" + trozos[i];
+              try { fs.mkdir(dir); } catch {}
+            }
+            try { fs.writeFile(item.p, new Uint8Array(b64ToAb(item.d))); } catch {}
+          }
+          await syncFS();
+        } catch {}
+      }
+
+      async function hkExportarSave() {
+        try {
+          hkAviso("Empaquetando partida…");
+          await syncFS();
+          await new Promise((r) => setTimeout(r, 400));
+
+          const datos = { tipo: "hk-save-v2", fecha: Date.now(), local: {}, dbs: [], memfs: [] };
+
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            datos.local[k] = localStorage.getItem(k);
+          }
+
+          for (const info of await listarDBs()) {
+            if (!info || !info.name) continue;
+            const d = await leerDB(info);
+            if (d && d.stores.length) datos.dbs.push(d);
+          }
+
+          datos.memfs = leerMemFS();
+
+          const registros = datos.dbs.reduce((n, d) => n + d.stores.reduce((m, s) => m + s.records.length, 0), 0);
+
+          if (!registros && !datos.memfs.length && !Object.keys(datos.local).length) {
+            hkAviso("No hay datos. Siéntate en un banco y guarda en el juego primero.", "error");
+            return;
+          }
+
+          let texto;
+          try {
+            texto = JSON.stringify(datos);
+          } catch {
+            datos.memfs = [];
+            texto = JSON.stringify(datos);
+          }
+
+          const blob = new Blob([texto], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "hollow_knight_save.json";
+          a.style.display = "none";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 15000);
+
+          const mb = (blob.size / 1048576).toFixed(1);
+          hkAviso("Save listo (" + mb + " MB): " + datos.memfs.length + " archivos + " + registros + " registros", "ok");
+        } catch (err) {
+          hkAviso("Error en Save: " + (err?.message || "falló"), "error");
+        }
+      }
+
+      function restaurarDB(d) {
+        return new Promise((res) => {
+          let req;
+          try { req = indexedDB.open(d.name, d.version || 1); } catch { return res(false); }
+          req.onerror = () => res(false);
+          req.onblocked = () => res(false);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            for (const s of d.stores) {
+              if (db.objectStoreNames.contains(s.name)) continue;
+              const opciones = {};
+              if (s.keyPath) opciones.keyPath = s.keyPath;
+              if (s.autoIncrement) opciones.autoIncrement = true;
+              try { db.createObjectStore(s.name, opciones); } catch {}
+            }
+          };
+          req.onsuccess = () => {
+            const db = req.result;
+            const nombres = d.stores.map((s) => s.name).filter((n) => db.objectStoreNames.contains(n));
+            if (!nombres.length) {
+              db.close();
+              return res(true);
+            }
+            const tx = db.transaction(nombres, "readwrite");
+            for (const s of d.stores) {
+              if (!nombres.includes(s.name)) continue;
+              const st = tx.objectStore(s.name);
+              st.clear();
+              for (const r of s.records) {
+                const valor = deserializar(r.val);
+                try {
+                  if (s.keyPath) st.put(valor);
+                  else st.put(valor, r.key);
+                } catch {}
+              }
+            }
+            tx.oncomplete = () => { db.close(); res(true); };
+            tx.onerror = () => { db.close(); res(false); };
+            tx.onabort = () => { db.close(); res(false); };
+          };
+        });
+      }
+
+      function hkImportarSave(ev) {
+        const archivo = ev.target.files[0];
+        if (!archivo) return;
+        hkAviso("Leyendo archivo…");
+        const lector = new FileReader();
+        lector.onload = async (e) => {
+          try {
+            const datos = JSON.parse(e.target.result);
+            if (!datos || (!datos.dbs && !datos.local && !datos.memfs)) {
+              hkAviso("Load: archivo inválido", "error");
+              return;
+            }
+            for (const k in datos.local || {}) {
+              try { localStorage.setItem(k, datos.local[k]); } catch {}
+            }
+            for (const d of datos.dbs || []) await restaurarDB(d);
+            await restaurarMemFS(datos.memfs);
+            await syncFS();
+            hkAviso("Load exitoso. Reiniciando…", "ok");
+            setTimeout(() => location.reload(), 800);
+          } catch {
+            hkAviso("Load: no se pudo leer el archivo", "error");
+          } finally {
+            ev.target.value = "";
+          }
+        };
+        lector.onerror = () => {
+          hkAviso("Load: error al abrir el archivo", "error");
+          ev.target.value = "";
+        };
+        lector.readAsText(archivo);
+      }
+
+      let notifTimer = null;
+      function hkAviso(t, tipo = "") {
+        const n = document.getElementById("hk-notif");
+        n.textContent = t;
+        n.className = tipo;
+        n.style.opacity = "1";
+        if (notifTimer) clearTimeout(notifTimer);
+        notifTimer = setTimeout(() => {
+          n.style.opacity = "0";
+        }, 5000);
+      }
+    </script>
+  </body>
+</html>

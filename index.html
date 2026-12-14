@@ -8,23 +8,28 @@
       html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #000; }
       #unity-container { position: fixed; inset: 0; background: #000; }
       #unity-canvas { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: block; background: #000; }
-      #loading-text { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font: 28px monospace; z-index: 10; pointer-events: none; }
-      #hk-freeze { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.85); font-family: system-ui, sans-serif; color: #e2e8f0; }
+      #loading-text { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font: 28px monospace; z-index: 10; pointer-events: none; background: #000; }
+      #hk-freeze { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.88); font-family: system-ui, sans-serif; color: #e2e8f0; }
       #hk-freeze.oculto { display: none; }
-      .hk-box { background: #11151f; border: 1px solid #475569; border-radius: 8px; padding: 22px 26px; text-align: center; max-width: 350px; }
+      .hk-box { background: #11151f; border: 1px solid #475569; border-radius: 8px; padding: 22px 26px; text-align: center; max-width: 380px; }
       .hk-box h2 { margin: 0 0 8px; font-size: 17px; }
       .hk-box p { margin: 0 0 16px; font-size: 12px; color: #94a3b8; line-height: 1.5; }
-      .hk-box button { display: block; width: 100%; margin: 6px 0 0; padding: 9px; font-size: 12px; font-weight: 700; border-radius: 5px; border: 1px solid #475569; background: #1e2536; color: #f8fafc; cursor: pointer; }
+      .hk-box button { display: block; width: 100%; margin: 6px 0 0; padding: 10px; font-size: 12px; font-weight: 700; border-radius: 5px; border: 1px solid #475569; background: #1e2536; color: #f8fafc; cursor: pointer; }
       .hk-box button:hover { border-color: #fff; background: #2a344d; }
       .hk-box button.principal { background: #1d4ed8; border-color: #1d4ed8; }
-      #hk-save-wrapper { position: fixed; top: 8px; right: 8px; z-index: 999999; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-family: sans-serif; }
-      .hk-ico-btn { background: rgba(15,18,28,0.85); color: #cbd5e1; border: 1px solid #475569; border-radius: 3px; width: 20px; height: 20px; cursor: pointer; font-size: 10px; display: flex; align-items: center; justify-content: center; padding: 0; }
-      .hk-ico-btn:hover { border-color: #fff; color: #fff; }
-      #hk-save-panel { background: rgba(12,15,23,0.88); border: 1px solid #475569; border-radius: 4px; padding: 4px; display: flex; flex-direction: column; gap: 3px; }
+      #hk-save-wrapper { position: fixed; top: 8px; right: 8px; z-index: 999999; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-family: system-ui, sans-serif; }
+      .hk-top-btns { display: flex; gap: 4px; }
+      .hk-ico-btn { background: rgba(15,18,28,0.9); color: #cbd5e1; border: 1px solid #475569; border-radius: 4px; width: 24px; height: 24px; cursor: pointer; font-size: 11px; display: flex; align-items: center; justify-content: center; padding: 0; }
+      .hk-ico-btn:hover { border-color: #fff; color: #fff; background: #2a344d; }
+      #hk-save-panel { background: rgba(12,15,23,0.92); border: 1px solid #475569; border-radius: 5px; padding: 6px; display: flex; flex-direction: column; gap: 5px; box-shadow: 0 4px 12px rgba(0,0,0,0.6); }
       #hk-save-panel.oculto { display: none; }
-      .hk-mini-btn { background: #1e2536; color: #f8fafc; border: 1px solid #475569; padding: 2px 6px; border-radius: 3px; cursor: pointer; font-size: 9px; font-weight: bold; text-transform: uppercase; min-width: 55px; }
+      .hk-mini-btn { background: #1e2536; color: #f8fafc; border: 1px solid #475569; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: bold; text-transform: uppercase; min-width: 72px; text-align: center; }
       .hk-mini-btn:hover { border-color: #fff; background: #2a344d; }
-      #hk-notif { font-size: 9px; color: #93c5fd; text-shadow: 0 0 3px #000; opacity: 0; transition: opacity 0.2s; }
+      .hk-mini-btn.save-btn { background: #1e3a8a; border-color: #3b82f6; }
+      .hk-mini-btn.save-btn:hover { background: #1d4ed8; }
+      #hk-notif { font-size: 11px; font-weight: 600; color: #93c5fd; background: rgba(12,15,23,0.9); border: 1px solid #334155; padding: 4px 8px; border-radius: 4px; opacity: 0; transition: opacity 0.25s; pointer-events: none; max-width: 260px; text-align: right; }
+      #hk-notif.error { color: #fca5a5; border-color: #ef4444; }
+      #hk-notif.ok { color: #86efac; border-color: #22c55e; }
     </style>
   </head>
   <body>
@@ -37,20 +42,23 @@
     <div id="hk-freeze" class="oculto">
       <div class="hk-box">
         <h2 id="hk-freeze-title">El juego se congeló</h2>
-        <p id="hk-freeze-msg">Se trabó en una transición. Recarga para continuar; tu guardado no se pierde.</p>
-        <button class="principal" onclick="location.reload()">Recargar juego</button>
+        <p id="hk-freeze-msg">Se trabó en una transición o efecto de pantalla. Puedes intentar destrabar o recargar sin perder tu guardado.</p>
+        <button class="principal" onclick="hkIntentarDestrabar()">Intentar destrabar pantalla</button>
+        <button onclick="location.reload()">Recargar juego</button>
         <button onclick="document.exitFullscreen?.()">Salir de pantalla completa</button>
         <button onclick="document.getElementById('hk-freeze').classList.add('oculto')">Ocultar este aviso</button>
       </div>
     </div>
 
     <div id="hk-save-wrapper">
-      <button class="hk-ico-btn" title="Recargar (F2)" onclick="location.reload()">↻</button>
-      <button class="hk-ico-btn" title="Ocultar / Mostrar" onclick="hkAlternarMenu()">👁️</button>
+      <div class="hk-top-btns">
+        <button class="hk-ico-btn" title="Recargar juego" onclick="location.reload()">↻</button>
+        <button class="hk-ico-btn" title="Mostrar / Ocultar menú Save y Load" onclick="hkAlternarMenu()">☰</button>
+      </div>
       <div id="hk-save-panel" class="oculto">
-        <button class="hk-mini-btn" onclick="hkExportarSave()">Guardar</button>
+        <button class="hk-mini-btn save-btn" onclick="hkExportarSave()">Save</button>
         <button class="hk-mini-btn" onclick="document.getElementById('hk-file-input').click()">Load</button>
-        <input type="file" id="hk-file-input" accept=".json" style="display:none" onchange="hkImportarSave(event)" />
+        <input type="file" id="hk-file-input" accept=".json,application/json" style="display:none" onchange="hkImportarSave(event)" />
       </div>
       <div id="hk-notif"></div>
     </div>
@@ -60,19 +68,33 @@
       const MAX_H = 720;
       const canvas = document.getElementById("unity-canvas");
 
-      function ajustarCanvas() {
+      const origGetContext = canvas.getContext.bind(canvas);
+      canvas.getContext = function (type, attrs) {
+        if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
+          attrs = Object.assign({}, attrs, {
+            preserveDrawingBuffer: true,
+            powerPreference: "high-performance",
+            antialias: false,
+          });
+        }
+        return origGetContext(type, attrs);
+      };
+
+      function ajustarCanvas(forzar) {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
         const escala = Math.min(1, MAX_W / vw, MAX_H / vh);
         const w = Math.max(320, Math.round(vw * escala));
         const h = Math.max(180, Math.round(vh * escala));
+        if (!forzar && canvas.width === w && canvas.height === h) return false;
         canvas.width = w;
         canvas.height = h;
         canvas.style.width = w + "px";
         canvas.style.height = h + "px";
+        return true;
       }
-      ajustarCanvas();
-      window.addEventListener("resize", ajustarCanvas);
+      ajustarCanvas(true);
+      window.addEventListener("resize", () => ajustarCanvas(false));
 
       const cajaFreeze = document.getElementById("hk-freeze");
       const tituloFreeze = document.getElementById("hk-freeze-title");
@@ -84,23 +106,39 @@
         cajaFreeze.classList.remove("oculto");
       }
 
-      window.addEventListener("keydown", (e) => {
-        if (e.key === "F2") {
-          e.preventDefault();
-          location.reload();
+      function hkIntentarDestrabar() {
+        cajaFreeze.classList.add("oculto");
+        try {
+          if (ajustarCanvas(true)) {
+            window.dispatchEvent(new Event("resize"));
+          }
+          window.focus();
+          canvas.focus();
+          const mod = window.__unityInstance?.Module;
+          if (mod && typeof mod.resumeMainLoop === "function") mod.resumeMainLoop();
+          document.dispatchEvent(new Event("visibilitychange"));
+          hkAviso("Intentando restaurar pantalla…", "ok");
+        } catch {
+          hkAviso("No se pudo destrabar, usa Recargar", "error");
         }
-      });
+      }
 
       canvas.addEventListener("webglcontextlost", (e) => {
         e.preventDefault();
-        mostrarAviso("La GPU se cayó", "Recarga para volver a jugar; tu guardado sigue en el navegador.");
+        mostrarAviso("La GPU se detuvo", "El navegador pausó los gráficos. Haz clic en Intentar destrabar o Recargar.");
       }, false);
 
       canvas.addEventListener("webglcontextrestored", () => {
-        mostrarAviso("Contexto restaurado", "Si la pantalla sigue en blanco o sin respuesta, recarga.");
+        cajaFreeze.classList.add("oculto");
+        ajustarCanvas(true);
+        hkAviso("Gráficos restaurados", "ok");
       }, false);
 
       let ultimoFrame = performance.now();
+      let juegoIniciado = false;
+      let blancos = 0;
+      let ultimoDestrabe = 0;
+
       (function bucle() {
         ultimoFrame = performance.now();
         requestAnimationFrame(bucle);
@@ -110,11 +148,50 @@
         ultimoFrame = performance.now();
       });
 
+      function pantallaBlanca() {
+        if (!juegoIniciado || document.visibilityState !== "visible") return false;
+        try {
+          const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+          if (!gl) return false;
+          if (gl.isContextLost()) return true;
+          const w = canvas.width;
+          const h = canvas.height;
+          if (w < 10 || h < 10) return false;
+          const px = new Uint8Array(4);
+          const puntos = [
+            [0.5, 0.5],
+            [0.2, 0.2],
+            [0.8, 0.2],
+            [0.2, 0.8],
+            [0.8, 0.8],
+          ];
+          for (const [fx, fy] of puntos) {
+            gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            if (px[0] < 246 || px[1] < 246 || px[2] < 246) return false;
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
       setInterval(() => {
         if (document.visibilityState !== "visible") return;
-        if (performance.now() - ultimoFrame > 2500) {
-          mostrarAviso("El juego se congeló", "Se trabó en una transición. Recarga para continuar; tu guardado no se pierde.");
-          ultimoFrame = performance.now();
+        const ahora = performance.now();
+        if (ahora - ultimoFrame > 3000) {
+          mostrarAviso("El juego se congeló", "Se trabó en una transición o absorción. Pulsa Intentar destrabar o Recargar.");
+          ultimoFrame = ahora;
+          return;
+        }
+        if (pantallaBlanca()) {
+          blancos++;
+          if (blancos >= 6 && ahora - ultimoDestrabe > 9000) {
+            blancos = 0;
+            ultimoDestrabe = ahora;
+            mostrarAviso("Pantalla en blanco detectada", "El efecto se quedó en blanco. Pulsa Intentar destrabar; si sigue, Recargar.");
+          }
+        } else {
+          blancos = 0;
         }
       }, 800);
 
@@ -189,7 +266,9 @@
           createUnityInstance(canvas, config, () => {})
             .then((inst) => {
               window.__unityInstance = inst;
+              juegoIniciado = true;
               loadingText.remove();
+              hkAviso("Listo. Usa ☰ para Save / Load", "ok");
             })
             .catch((m) => mostrarAviso("Error al iniciar", String(m)));
         };
@@ -198,6 +277,15 @@
 
       function hkAlternarMenu() {
         document.getElementById("hk-save-panel").classList.toggle("oculto");
+      }
+
+      const __hkDbs = new Set(["/idbfs", "idbfs", "UnityCache", "unity-idbfs", "file_data", "/idbfs/PlayerPrefs"]);
+      if (window.indexedDB && indexedDB.open) {
+        const __orig = indexedDB.open.bind(indexedDB);
+        indexedDB.open = function (name, version) {
+          if (name) __hkDbs.add(String(name));
+          return arguments.length > 1 ? __orig(name, version) : __orig(name);
+        };
       }
 
       function abToB64(buf) {
@@ -217,37 +305,51 @@
         return bytes.buffer;
       }
 
+      function syncFS() {
+        return new Promise((r) => {
+          const t = setTimeout(r, 3000);
+          try {
+            const fs = window.__unityInstance?.Module?.FS;
+            if (!fs || typeof fs.syncfs !== "function") {
+              clearTimeout(t);
+              return r();
+            }
+            fs.syncfs(false, () => {
+              clearTimeout(t);
+              r();
+            });
+          } catch {
+            clearTimeout(t);
+            r();
+          }
+        });
+      }
+
       async function serializar(v) {
         if (v instanceof Blob) return { __t: "blob", mime: v.type, data: abToB64(await v.arrayBuffer()) };
         if (v instanceof ArrayBuffer) return { __t: "ab", data: abToB64(v) };
-        if (ArrayBuffer.isView(v)) return { __t: "ab", data: abToB64(v.buffer) };
+        if (ArrayBuffer.isView(v)) return { __t: "ab", data: abToB64(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)) };
         if (v instanceof Date) return { __t: "date", data: v.toISOString() };
         return { __t: "raw", data: v };
       }
 
       function deserializar(r) {
+        if (!r || typeof r !== "object") return r;
         if (r.__t === "blob") return new Blob([b64ToAb(r.data)], { type: r.mime });
         if (r.__t === "ab") return b64ToAb(r.data);
         if (r.__t === "date") return new Date(r.data);
         return r.data;
       }
 
-      function hkFlush() {
-        try { window.__unityInstance?.Module?.FS?.syncfs?.(() => {}); } catch {}
-        try {
-          window.dispatchEvent(new Event("blur"));
-          document.dispatchEvent(new Event("visibilitychange"));
-        } catch {}
-      }
-
-      function leerStore(db, nombre, keyPath, autoIncrement) {
+      function leerStore(db, nombre) {
         return new Promise((res) => {
           let tx;
           try { tx = db.transaction(nombre, "readonly"); } catch { return res(null); }
           const st = tx.objectStore(nombre);
+          const meta = { keyPath: st.keyPath, autoIncrement: st.autoIncrement };
           const kq = st.getAllKeys();
           const vq = st.getAll();
-          tx.oncomplete = () => res({ name: nombre, keyPath: keyPath ?? null, autoIncrement: !!autoIncrement, keys: kq.result, vals: vq.result });
+          tx.oncomplete = () => res({ name: nombre, ...meta, keys: kq.result, vals: vq.result });
           tx.onerror = () => res(null);
           tx.onabort = () => res(null);
         });
@@ -255,17 +357,19 @@
 
       function leerDB(info) {
         return new Promise((res) => {
-          const req = indexedDB.open(info.name, info.version || 1);
+          let req;
+          try {
+            req = info.version ? indexedDB.open(info.name, info.version) : indexedDB.open(info.name);
+          } catch {
+            return res(null);
+          }
           req.onerror = () => res(null);
-          req.onupgradeneeded = () => {};
+          req.onblocked = () => res(null);
           req.onsuccess = async () => {
             const db = req.result;
             const salida = { name: db.name, version: db.version, stores: [] };
             for (const nombre of Array.from(db.objectStoreNames)) {
-              const tx = db.transaction(nombre, "readonly");
-              const st = tx.objectStore(nombre);
-              const meta = { keyPath: st.keyPath, autoIncrement: st.autoIncrement };
-              const datos = await leerStore(db, nombre, meta.keyPath, meta.autoIncrement);
+              const datos = await leerStore(db, nombre);
               if (!datos) continue;
               const records = [];
               for (let i = 0; i < datos.keys.length; i++) {
@@ -280,47 +384,131 @@
       }
 
       async function listarDBs() {
+        const vistos = new Set();
+        const lista = [];
         if (indexedDB.databases) {
-          try { return await indexedDB.databases(); } catch {}
+          try {
+            for (const d of await indexedDB.databases()) {
+              if (d && d.name && !vistos.has(d.name)) {
+                vistos.add(d.name);
+                lista.push({ name: d.name, version: d.version });
+              }
+            }
+          } catch {}
         }
-        return [{ name: "idbfs" }, { name: "/idbfs" }, { name: "UnityCache" }, { name: "unity-idbfs" }, { name: "file_data" }];
+        for (const name of __hkDbs) {
+          if (!vistos.has(name)) {
+            vistos.add(name);
+            lista.push({ name });
+          }
+        }
+        return lista;
+      }
+
+      const SALTAR = ["/proc", "/dev", "/sys", "/tmp", "/home/web_user/.cache"];
+
+      function leerMemFS() {
+        const salida = [];
+        try {
+          const fs = window.__unityInstance?.Module?.FS;
+          if (!fs || !fs.readdir || !fs.stat) return salida;
+          const vistos = new Set();
+          function dentro(ruta, prof) {
+            if (prof > 8) return;
+            let entradas = [];
+            try { entradas = fs.readdir(ruta); } catch { return; }
+            for (const n of entradas) {
+              if (n === "." || n === "..") continue;
+              const full = ruta === "/" ? "/" + n : ruta + "/" + n;
+              if (vistos.has(full)) continue;
+              if (SALTAR.some((s) => full === s || full.startsWith(s + "/"))) continue;
+              vistos.add(full);
+              let st;
+              try { st = fs.stat(full); } catch { continue; }
+              try {
+                if (fs.isDir(st.mode)) {
+                  dentro(full, prof + 1);
+                } else if (fs.isFile(st.mode)) {
+                  if (st.size > 16 * 1024 * 1024) continue;
+                  const d = fs.readFile(full);
+                  salida.push({ p: full, d: abToB64(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)) });
+                }
+              } catch {}
+            }
+          }
+          dentro("/", 0);
+        } catch {}
+        return salida;
+      }
+
+      async function restaurarMemFS(archivos) {
+        try {
+          const fs = window.__unityInstance?.Module?.FS;
+          if (!fs || !archivos || !archivos.length) return;
+          for (const item of archivos) {
+            const trozos = item.p.split("/").filter(Boolean);
+            let dir = "";
+            for (let i = 0; i < trozos.length - 1; i++) {
+              dir += "/" + trozos[i];
+              try { fs.mkdir(dir); } catch {}
+            }
+            try { fs.writeFile(item.p, new Uint8Array(b64ToAb(item.d))); } catch {}
+          }
+          await syncFS();
+        } catch {}
       }
 
       async function hkExportarSave() {
-        hkAviso("Empaquetando…");
-        hkFlush();
-        await new Promise((r) => setTimeout(r, 700));
+        try {
+          hkAviso("Empaquetando partida…");
+          await syncFS();
+          await new Promise((r) => setTimeout(r, 400));
 
-        const datos = { tipo: "hk-save-v2", fecha: Date.now(), local: {}, dbs: [] };
+          const datos = { tipo: "hk-save-v2", fecha: Date.now(), local: {}, dbs: [], memfs: [] };
 
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          datos.local[k] = localStorage.getItem(k);
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            datos.local[k] = localStorage.getItem(k);
+          }
+
+          for (const info of await listarDBs()) {
+            if (!info || !info.name) continue;
+            const d = await leerDB(info);
+            if (d && d.stores.length) datos.dbs.push(d);
+          }
+
+          datos.memfs = leerMemFS();
+
+          const registros = datos.dbs.reduce((n, d) => n + d.stores.reduce((m, s) => m + s.records.length, 0), 0);
+
+          if (!registros && !datos.memfs.length && !Object.keys(datos.local).length) {
+            hkAviso("No hay datos. Siéntate en un banco y guarda en el juego primero.", "error");
+            return;
+          }
+
+          const blob = new Blob([JSON.stringify(datos)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "hollow_knight_save.json";
+          a.style.display = "none";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 15000);
+
+          hkAviso("Save listo: " + datos.memfs.length + " archivos + " + registros + " registros", "ok");
+        } catch (err) {
+          hkAviso("Error en Save: " + (err?.message || "falló"), "error");
         }
-
-        for (const info of await listarDBs()) {
-          if (!info || !info.name) continue;
-          const d = await leerDB(info);
-          if (d && d.stores.length) datos.dbs.push(d);
-        }
-
-        const total = datos.dbs.reduce((n, d) => n + d.stores.reduce((m, s) => m + s.records.length, 0), 0);
-
-        const blob = new Blob([JSON.stringify(datos)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "hollow_knight_save.json";
-        a.click();
-        URL.revokeObjectURL(url);
-
-        hkAviso(total ? "Guardado (" + total + ")" : "Guardado (solo ajustes)");
       }
 
       function restaurarDB(d) {
         return new Promise((res) => {
-          const req = indexedDB.open(d.name, d.version || 1);
-          req.onerror = () => res();
+          let req;
+          try { req = indexedDB.open(d.name, d.version || 1); } catch { return res(false); }
+          req.onerror = () => res(false);
+          req.onblocked = () => res(false);
           req.onupgradeneeded = () => {
             const db = req.result;
             for (const s of d.stores) {
@@ -328,13 +516,16 @@
               const opciones = {};
               if (s.keyPath) opciones.keyPath = s.keyPath;
               if (s.autoIncrement) opciones.autoIncrement = true;
-              db.createObjectStore(s.name, opciones);
+              try { db.createObjectStore(s.name, opciones); } catch {}
             }
           };
           req.onsuccess = () => {
             const db = req.result;
             const nombres = d.stores.map((s) => s.name).filter((n) => db.objectStoreNames.contains(n));
-            if (!nombres.length) { db.close(); return res(); }
+            if (!nombres.length) {
+              db.close();
+              return res(true);
+            }
             const tx = db.transaction(nombres, "readwrite");
             for (const s of d.stores) {
               if (!nombres.includes(s.name)) continue;
@@ -342,12 +533,15 @@
               st.clear();
               for (const r of s.records) {
                 const valor = deserializar(r.val);
-                if (s.keyPath) st.put(valor);
-                else st.put(valor, r.key);
+                try {
+                  if (s.keyPath) st.put(valor);
+                  else st.put(valor, r.key);
+                } catch {}
               }
             }
-            tx.oncomplete = () => { db.close(); res(); };
-            tx.onerror = () => { db.close(); res(); };
+            tx.oncomplete = () => { db.close(); res(true); };
+            tx.onerror = () => { db.close(); res(false); };
+            tx.onabort = () => { db.close(); res(false); };
           };
         });
       }
@@ -355,24 +549,46 @@
       function hkImportarSave(ev) {
         const archivo = ev.target.files[0];
         if (!archivo) return;
+        hkAviso("Leyendo archivo…");
         const lector = new FileReader();
         lector.onload = async (e) => {
           try {
             const datos = JSON.parse(e.target.result);
-            for (const k in datos.local || {}) localStorage.setItem(k, datos.local[k]);
+            if (!datos || (!datos.dbs && !datos.local && !datos.memfs)) {
+              hkAviso("Load: archivo inválido", "error");
+              return;
+            }
+            for (const k in datos.local || {}) {
+              try { localStorage.setItem(k, datos.local[k]); } catch {}
+            }
             for (const d of datos.dbs || []) await restaurarDB(d);
-            hkAviso("Cargando…");
-            setTimeout(() => location.reload(), 700);
-          } catch { hkAviso("Error al cargar"); }
+            await restaurarMemFS(datos.memfs);
+            await syncFS();
+            hkAviso("Load exitoso. Reiniciando…", "ok");
+            setTimeout(() => location.reload(), 800);
+          } catch {
+            hkAviso("Load: no se pudo leer el archivo", "error");
+          } finally {
+            ev.target.value = "";
+          }
+        };
+        lector.onerror = () => {
+          hkAviso("Load: error al abrir el archivo", "error");
+          ev.target.value = "";
         };
         lector.readAsText(archivo);
       }
 
-      function hkAviso(t) {
+      let notifTimer = null;
+      function hkAviso(t, tipo = "") {
         const n = document.getElementById("hk-notif");
         n.textContent = t;
+        n.className = tipo;
         n.style.opacity = "1";
-        setTimeout(() => (n.style.opacity = "0"), 2000);
+        if (notifTimer) clearTimeout(notifTimer);
+        notifTimer = setTimeout(() => {
+          n.style.opacity = "0";
+        }, 5000);
       }
     </script>
   </body>
